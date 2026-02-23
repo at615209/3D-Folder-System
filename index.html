@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Animated Folders - Drag & Drop</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --slow-mo: 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            --folder-color: #1DB954;
+        }
+
+        @keyframes colorShift {
+            0% { background-color: #1DB954; }
+            33% { background-color: #2196F3; }
+            66% { background-color: #9C27B0; }
+            100% { background-color: #FFC107; }
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); }
+            20% { opacity: 1; transform: translate(-50%, -40px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -100px) scale(1); }
+        }
+
+        body {
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 120px;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .folder-wrapper {
+            position: relative;
+            width: 280px;
+            height: 220px;
+            perspective: 1500px;
+        }
+
+        .folder-back {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 85%;
+            background-color: var(--folder-color);
+            border-radius: 20px;
+            animation: colorShift 12s infinite alternate ease-in-out;
+            transition: var(--slow-mo);
+            z-index: 1;
+        }
+
+        .folder-back::before {
+            content: '';
+            position: absolute;
+            top: -18px;
+            left: 0;
+            width: 90px;
+            height: 25px;
+            background-color: inherit;
+            border-radius: 12px 12px 0 0;
+        }
+
+        /* --- THE CARDS --- */
+        .card {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            width: 130px;
+            height: 170px;
+            border-radius: 12px;
+            transform: translateX(-50%) translateY(0) rotate(0deg);
+            transition: var(--slow-mo);
+            z-index: 2; /* Behind front, in front of back */
+            border: 1px solid rgba(255,255,255,0.2);
+            background-size: cover;
+            background-position: center;
+            background-color: #222;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            cursor: grab;
+        }
+
+        /* Fan-out logic when folder is hovered */
+        .folder-wrapper:hover .card:nth-child(3) { transform: translateX(-130%) translateY(-90px) rotate(-15deg); }
+        .folder-wrapper:hover .card:nth-child(4) { transform: translateX(-50%) translateY(-130px) rotate(0deg); z-index: 3; }
+        .folder-wrapper:hover .card:nth-child(5) { transform: translateX(30%) translateY(-90px) rotate(15deg); }
+        /* Any extra cards stack behind the middle one */
+        .folder-wrapper:hover .card:nth-child(n+6) { transform: translateX(-50%) translateY(-150px); opacity: 0; }
+
+        .folder-front {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 80%;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 20px;
+            z-index: 10; /* Always on top */
+            transition: var(--slow-mo);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transform-origin: bottom;
+            pointer-events: none; 
+        }
+
+        .folder-wrapper:hover .folder-front {
+            transform: rotateX(-35deg);
+        }
+
+        .file-count {
+            color: rgb(218, 135, 246);
+            font-size: 48px;
+            font-weight: 800;
+            opacity: 0.8;
+            text-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        /* --- GAME UI ELEMENTS --- */
+        .floating-num {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            font-size: 42px;
+            font-weight: 900;
+            color: #2ecc71;
+            pointer-events: none;
+            z-index: 100;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+        .floating-num.minus { color: #e74c3c; }
+
+        .label {
+            position: absolute;
+            top: -50px;
+            width: 100%;
+            text-align: center;
+            color: #ffffff;
+            letter-spacing: 3px;
+            opacity: 0.4;
+            text-transform: uppercase;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="folder-wrapper" id="folderA" ondragover="allowDrop(event)" ondrop="drop(event)">
+        <div class="label">Main Storage</div>
+        <div class="folder-back"></div>
+        
+        <div class="card" id="c1" draggable="true" ondragstart="drag(event)" style="background-image: url('img1.jpg');"></div>
+        <div class="card" id="c2" draggable="true" ondragstart="drag(event)" style="background-image: url('img2.jpg');"></div>
+        <div class="card" id="c3" draggable="true" ondragstart="drag(event)" style="background-image: url('img3.jpg');"></div>
+
+        <div class="folder-front">
+            <div class="file-count">0</div>
+        </div>
+    </div>
+
+    <div class="folder-wrapper" id="folderB" ondragover="allowDrop(event)" ondrop="drop(event)">
+        <div class="label">Cloud Backup</div>
+        <div class="folder-back"></div>
+
+        <div class="folder-front">
+            <div class="file-count">0</div>
+        </div>
+    </div>
+
+    <script>
+        // Update the display numbers
+        function updateCounters() {
+            document.querySelectorAll('.folder-wrapper').forEach(folder => {
+                const count = folder.querySelectorAll('.card').length;
+                folder.querySelector('.file-count').innerText = count;
+            });
+        }
+
+        // Add the +1 / -1 effect
+        function popAnimation(folder, text, isMinus = false) {
+            const el = document.createElement('div');
+            el.className = `floating-num ${isMinus ? 'minus' : ''}`;
+            el.innerText = text;
+            folder.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+        }
+
+        function drag(ev) {
+            ev.dataTransfer.setData("cardId", ev.target.id);
+            // Visual feedback for dragging
+            ev.target.style.opacity = "0.4";
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const id = ev.dataTransfer.getData("cardId");
+            const card = document.getElementById(id);
+            const targetFolder = ev.currentTarget;
+            const sourceFolder = card.closest('.folder-wrapper');
+
+            card.style.opacity = "1";
+
+            if (targetFolder !== sourceFolder) {
+                // To keep cards behind the front-cover, 
+                // we insert them before the .folder-front div
+                const front = targetFolder.querySelector('.folder-front');
+                targetFolder.insertBefore(card, front);
+                
+                popAnimation(targetFolder, "+1");
+                popAnimation(sourceFolder, "-1", true);
+                updateCounters();
+            }
+        }
+
+        // Run once on load
+        updateCounters();
+    </script>
+</body>
+</html>
